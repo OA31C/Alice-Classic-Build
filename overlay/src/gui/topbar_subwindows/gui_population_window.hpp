@@ -1114,6 +1114,20 @@ public:
 	}
 };
 
+// Zombie's generic_name_text does not provide an overload for pop_type_id.
+// Resolve profession labels using the same localized name lookup as native demographics.
+class classic_pop_profession_name_text : public simple_text_element_base {
+public:
+	void on_update(sys::state& state) noexcept override {
+		auto content = retrieve<dcon::pop_type_id>(state, parent);
+		if(content) {
+			set_text(state, text::produce_simple_string(state, state.world.pop_type_get_name(content)));
+		} else {
+			set_text(state, std::string{});
+		}
+	}
+};
+
 template<typename T>
 class pop_distribution_item : public listbox_row_element_base<std::pair<T, float>> {
 	element_base* title_text = nullptr;
@@ -1124,7 +1138,11 @@ public:
 		if(name == "legend_color") {
 			return make_element_by_type<pop_distribution_plupp<T>>(state, id);
 		} else if(name == "legend_title") {
-			return make_element_by_type<generic_name_text<T>>(state, id);
+			if constexpr(std::is_same_v<T, dcon::pop_type_id>) {
+				return make_element_by_type<classic_pop_profession_name_text>(state, id);
+			} else {
+				return make_element_by_type<generic_name_text<T>>(state, id);
+			}
 		} else if(name == "legend_value") {
 			auto ptr = make_element_by_type<simple_text_element_base>(state, id);
 			value_text = ptr.get();
