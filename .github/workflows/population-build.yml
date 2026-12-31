@@ -1,0 +1,73 @@
+name: Build experimental Zombie population port
+
+on:
+  workflow_dispatch:
+    inputs:
+      cpu:
+        description: CPU target
+        type: choice
+        options: [sse, avx2, avx512]
+        default: sse
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: port
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ZombieFreak115/Project-Alice
+          ref: 42adaf79c0115e261a87fa5f08e2dff28ad24bc4
+          persist-credentials: false
+          path: zombie
+
+      - name: Apply population source overlay
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path 'port/overlay').Path
+          foreach ($file in Get-ChildItem $root -Recurse -File) {
+            $rel = [IO.Path]::GetRelativePath($root, $file.FullName)
+            $destination = Join-Path 'zombie' $rel
+            if (!(Test-Path $destination)) { throw "Missing base file: $rel" }
+            Copy-Item $file.FullName $destination -Force
+            Write-Output "Applied $rel"
+          }
+
+      - name: Configure
+        working-directory: zombie
+        shell: pwsh
+        env:
+          CPU: ${{ inputs.cpu }}
+        run: |
+          cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-$env:CPU -B build -DBUILD_TESTING=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile
+        working-directory: zombie
+        run: cmake --build build --config Release --parallel 2 --target Alice
+
+      - name: Collect executable
+        shell: pwsh
+        env:
+          CPU: ${{ inputs.cpu }}
+        run: |
+          $file = Get-ChildItem zombie/build -Recurse -Filter Alice.exe -File | Where-Object FullName -Match 'Release' | Select-Object -First 1
+          if (!$file) { throw 'Release Alice.exe not found' }
+          New-Item -ItemType Directory -Path artifact | Out-Null
+          $names = @{ sse='AliceSSE.exe'; avx2='Alice.exe'; avx512='Alice512.exe' }
+          Copy-Item $file.FullName (Join-Path artifact $names[$env:CPU])
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombie-Classic-Population-EXPERIMENTAL-${{ inputs.cpu }}
+          path: artifact
+          if-no-files-found: error
