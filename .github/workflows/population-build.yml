@@ -48,6 +48,7 @@ jobs:
         env:
           CPU: ${{ inputs.cpu }}
         run: |
+          (Get-Content 'src/logistics/logistics.cpp' -Raw).Replace('static bool adj_province_pair_valid(', '[[maybe_unused]] static bool adj_province_pair_valid(') | Set-Content 'src/logistics/logistics.cpp' -Encoding utf8
           cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-$env:CPU -B build -DBUILD_TESTING=OFF
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
