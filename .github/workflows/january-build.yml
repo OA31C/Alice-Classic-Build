@@ -1,0 +1,55 @@
+
+name: Build Project Alice - January 1
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download Project Alice
+        uses: actions/checkout@v4
+        with:
+          repository: schombert/Project-Alice
+          ref: c2ca361946b5cfd10aac6a4bca8a2372da203592
+          fetch-depth: 0
+
+      - name: Configure
+        run: |
+          cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-sse -B build -DBUILD_TESTING=OFF
+
+      - name: Compile game and launcher
+        run: |
+          cmake --build build --config Release --parallel --target Alice launch_alice
+
+      - name: Package game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package -Force
+
+          $game = Get-ChildItem build -Recurse -Filter Alice.exe | Select-Object -First 1
+          $launcher = Get-ChildItem build -Recurse -Filter launch_alice.exe | Select-Object -First 1
+
+          if (!$game -or !$launcher) {
+            throw "Executable not found"
+          }
+
+          Copy-Item $game.FullName package/Alice.exe
+          Copy-Item $game.FullName package/AliceSSE.exe
+          Copy-Item $launcher.FullName package/launch_alice.exe
+
+          Copy-Item assets package -Recurse
+          Copy-Item libs/*.dll package
+          Copy-Item LICENSE package
+
+          Get-ChildItem build -Recurse -File -Filter *.dll |
+            Where-Object { $_.DirectoryName -match '\\Release(\\|$)' } |
+            Copy-Item -Destination package -Force
+
+      - name: Upload game
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Alice-January-1-Windows
+          path: package/
