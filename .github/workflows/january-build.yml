@@ -16,6 +16,17 @@ jobs:
           ref: c2ca361946b5cfd10aac6a4bca8a2372da203592
           fetch-depth: 0
 
+      - name: Fix Release compilation warning
+        shell: pwsh
+        run: |
+          $file = "src/logistics/logistics.cpp"
+          $content = Get-Content $file -Raw
+          $content = $content.Replace(
+            "static bool adj_province_pair_valid(",
+            "[[maybe_unused]] static bool adj_province_pair_valid("
+          )
+          Set-Content $file -Value $content -Encoding utf8NoBOM -NoNewline
+
       - name: Configure
         run: |
           cmake -G "Visual Studio 18 2026" --preset=x64-release-windows-sse -B build -DBUILD_TESTING=OFF
